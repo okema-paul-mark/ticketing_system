@@ -1,0 +1,161 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+}
+
+model HqAdmin {
+  id            BigInt     @id @default(autoincrement())
+  email         String     @unique @db.Text
+  password_hash String     @db.Text
+  name          String     @db.Text
+  created_at    DateTime   @default(now()) @db.Timestamptz(6)
+  organizers    Organizer[] @relation("OrganizerApprovedBy")
+
+  @@map("hq_admins")
+}
+
+model Organizer {
+  id            BigInt    @id @default(autoincrement())
+  email         String    @unique @db.Text
+  password_hash String    @db.Text
+  name          String    @db.Text
+  business_name String?   @db.Text
+  phone         String?   @db.Text
+  status        String    @db.Text
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  approved_at   DateTime? @db.Timestamptz(6)
+  approved_by   BigInt?   @db.BigInt
+  approvedBy    HqAdmin?  @relation("OrganizerApprovedBy", fields: [approved_by], references: [id])
+
+  events        Event[]
+
+  @@index([email], map: "idx_organizers_email")
+  @@index([status], map: "idx_organizers_status")
+  @@map("organizers")
+}
+
+enum EventStatus {
+  draft
+  published
+  cancelled
+}
+
+model Event {
+  id                 BigInt       @id @default(autoincrement())
+  title              String       @db.Text
+  description        String?      @db.Text
+  category           String       @db.Text
+  venue              String       @db.Text
+  address            String?      @db.Text
+  city               String?      @db.Text
+  country            String?      @db.Text
+  start_at           DateTime     @db.Timestamptz(6)
+  end_at             DateTime     @db.Timestamptz(6)
+  timezone           String       @db.Text
+  status             EventStatus  @default(draft)
+  capacity           Int?
+  cover_image        String?      @db.Text
+  ordinary_price     Int?
+  vip_price          Int?
+  ordinary_capacity  Int?
+  vip_capacity       Int?
+  organizer_id       BigInt
+  organizer          Organizer    @relation(fields: [organizer_id], references: [id])
+  created_at         DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime     @updatedAt @db.Timestamptz(6)
+
+  orders             Order[]
+  orderItems         OrderItem[]
+  tickets            Ticket[]
+
+  @@index([status], map: "idx_events_status")
+  @@index([category], map: "idx_events_category")
+  @@index([city], map: "idx_events_city")
+  @@index([organizer_id], map: "idx_events_organizer")
+  @@map("events")
+}
+
+enum OrderStatus {
+  pending
+  confirmed
+  completed
+  cancelled
+  refunded
+}
+
+enum TicketStatus {
+  valid
+  used
+  cancelled
+  refunded
+}
+
+model Order {
+  id                     BigInt      @id @default(autoincrement())
+  order_number           String      @unique @db.Text
+  user_email             String      @db.Text
+  user_name              String      @db.Text
+  event_id               BigInt
+  event                  Event       @relation(fields: [event_id], references: [id])
+  total_amount           Int
+  currency               String      @default("UGX") @db.Text
+  status                 OrderStatus @default(pending)
+  payment_method         String?     @db.Text
+  payment_reference      String?     @db.Text
+  payment_status         String?     @db.Text
+  created_at             DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime    @updatedAt @db.Timestamptz(6)
+  
+  orderItems             OrderItem[]
+  tickets                Ticket[]
+
+  @@index([user_email], map: "idx_orders_email")
+  @@index([event_id], map: "idx_orders_event")
+  @@index([status], map: "idx_orders_status")
+  @@index([created_at], map: "idx_orders_created")
+  @@map("orders")
+}
+
+model OrderItem {
+  id            BigInt   @id @default(autoincrement())
+  order_id      BigInt
+  order         Order    @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  event_id      BigInt
+  event         Event    @relation(fields: [event_id], references: [id])
+  ticket_type   String   @db.Text
+  quantity      Int
+  unit_price    Int
+  subtotal      Int
+
+  @@index([order_id], map: "idx_order_items_order")
+  @@map("order_items")
+}
+
+model Ticket {
+  id            BigInt        @id @default(autoincrement())
+  order_id      BigInt
+  order         Order         @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  ticket_code   String        @unique @db.Text
+  buyer_email   String        @db.Text
+  buyer_name    String        @db.Text
+  event_id      BigInt
+  event         Event         @relation(fields: [event_id], references: [id])
+  ticket_type   String        @db.Text
+  qr_code       String?       @db.Text
+  status        TicketStatus  @default(valid)
+  used_at       DateTime?     @db.Timestamptz(6)
+  created_at    DateTime      @default(now()) @db.Timestamptz(6)
+
+  @@index([ticket_code], map: "idx_tickets_code")
+  @@index([order_id], map: "idx_tickets_order")
+  @@index([buyer_email], map: "idx_tickets_email")
+  @@index([event_id], map: "idx_tickets_event")
+  @@index([status], map: "idx_tickets_status")
+  @@map("tickets")
+}
+
